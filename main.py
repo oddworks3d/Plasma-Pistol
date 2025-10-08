@@ -1,5 +1,5 @@
 # Coded by Tea S.
-# 2022
+# 2025
 
 # @formatter:on
 from random import randint
@@ -731,15 +731,13 @@ class LongFire(State):
             if self.ammoTimer.update(True):
                 if sm.ammo > 0:
                     sm.ammo -= 1
-                    print(f"LongFire: Ammo decremented to {sm.ammo}")
                     self.ammoTimer.reset()
                 else:
-                    # Out of ammo, go to NoAmmo state
-                    print("LongFire: Out of ammo, going to NoAmmo")
                     sm.changeState(NoAmmo())
                     return
         else:
-            sm.changeState(LongFireEnd())
+            sm.ammo = int(config['maxAmmo'])
+            sm.changeState(Main())
             return  # Exit early to prevent animation after state change
         
 class LongFireEnd(State):
@@ -870,6 +868,9 @@ class StateMachine:
     def renderAmmoLights(self, ammo):
         light = lights['ammo-count']
         max_ammo = int(config['maxAmmo'])
+        
+        # Ensure ammo is an integer
+        ammo = int(ammo)
         
         # Get base colors from config
         normal_color = config['colors']['ammo-normal']
