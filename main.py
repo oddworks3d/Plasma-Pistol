@@ -38,7 +38,7 @@ config = {"buttons":
         'ammo-yellow': [[255, 255, 0], [255, 255, 255]],
         'ammo-red': [[255, 0, 0], [15, 15, 15]],
     },
-    "servos": {"overheat": {"invert": False, "start": 1, "speed": 50, "curpos": 2, "end": 50, "pin": 12}},
+    "servos": {"barrel": {"invert": False, "start": 1, "speed": 50, "curpos": 2, "end": 50, "pin": 12}},
     "state": "Main",
     "maxAmmo": "12"}
 
@@ -313,7 +313,7 @@ class Pixel:
         # Interpolate brightness
         self.brightness = int(self.brightness_start + (self.brightness_target - self.brightness_start) * progress)
         
-    def setFlicker(self, enabled=True, duration_range=(2, 8)):
+    def setFlicker(self, enabled=True, duration_range=(2, 6)):
         """Enable/disable flicker effect"""
         self.flicker_enabled = enabled
         if enabled:
@@ -361,7 +361,7 @@ class Pixel:
             final_brightness = int(final_brightness * warble_factor)
             
         # Choose color (flicker or normal)
-        if self.flicker_enabled and self.flicker_timer < 1:  # Flash for 1 frame
+        if self.flicker_enabled and self.flicker_timer < 1:  # Flash for 1 frame (fast flicker)
             # During flicker, use a bright white flash
             current_color = [255, 255, 255]  # Bright white flash
         else:
@@ -641,25 +641,28 @@ def changeState(toChange):
     state = toChange
 
 
-# Initialize all the NeoPixels
+# Initialize all the NeoPixels with better organization
 lights = {}
 
-for light in config['lights']:
-    if light == 'ammo-count':
-        lights[light] = NeoLight(config['lights'][light])
-        lights[light].setColor(config['colors']['ammo-normal'])
+# Initialize all lights
+for light_name in config['lights']:
+    lights[light_name] = NeoLight(config['lights'][light_name])
+
+# Organize lights by purpose for easier management
+barrel_lights = ['top-barrel', 'bottom-barrel']
+frame_lights = ['frame-1', 'frame-2']
+ammo_lights = ['ammo-count']
+
+# Set initial states
+for light_name in lights:
+    lights[light_name].setBrightness(10)
+    if light_name in ammo_lights:
+        lights[light_name].setColor(config['colors']['ammo-normal'])
     else:
-        lights[light] = NeoLight(config['lights'][light]) 
+        lights[light_name].setColor(config['colors']['normal'])
 
-for light in lights:
-    lights[light].setBrightness(10)
-    if light == 'ammo-count':
-        lights[light].setColor(config['colors']['ammo-normal'])
-    else:
-        lights[light].setColor(config['colors']['normal'])
-
-print(lights)
-
+barrelServo = Servo(config['servos']['barrel'])
+barrelServo.close()
 
 class State():
     def __init__(self, saveState=False):
@@ -682,10 +685,7 @@ class Main(State):
         super().__init__()
 
     def enter(self, sm):
-        for light in lights:
-                lights[light].setWarble(False)
-                lights[light].setBrightness(5)
-                lights[light].setColor(config['colors']['normal'])
+        sm.setAllLights(color=config['colors']['normal'], brightness=5, flicker=False, warble=False)
         pass
 
     def update(self, sm):
@@ -703,12 +703,7 @@ class NoAmmo(State):
     def __init__(self):
         super().__init__()
     def enter(self, sm):
-        for light_name, light in lights.items():
-            # Stop any ongoing animations by setting color immediately
-            light.setColor(config['colors']['ammo-red'])
-            light.setBrightness(25)
-            light.setFlicker(False)  # Disable flicker
-            light.setWarble(True,waves=5,depth=0.5)
+        sm.setAllLights(color=config['colors']['ammo-red'], brightness=25, flicker=False, warble={'waves': 5, 'depth': 0.7})
         pass
     def update(self, sm):
         if buttons['reload'].getState(True):
@@ -722,12 +717,20 @@ class LongFire(State):
         self.ammoTimer = Timer(0, 10, 1)  # Decrement ammo every 5 frames
     def update(self, sm):
         if buttons['trigger2'].getState(False):
-            lights['top-barrel'].animateColor(config['colors']['flash'], timer = self.fireLength)
-            lights['top-barrel'].animateBrightness(100, timer = self.fireLength)
+            # Set the base animation first
+            sm.setBarrelLights(color=config['colors']['flash'], brightness=100, animate_color=True, animate_brightness=True, timer=self.fireLength)
+            
+            # Only change flicker when the state actually changes
+            if self.fireLength.getState() >= 90:
+                if not hasattr(self, 'flicker_enabled') or not self.flicker_enabled:
+                    sm.setBarrelLights(flicker=True)
+                    self.flicker_enabled = True
+            else:
+                if not hasattr(self, 'flicker_enabled') or self.flicker_enabled:
+                    sm.setBarrelLights(flicker=False)
+                    self.flicker_enabled = False
+
             self.fireLength.update(True)
-            if self.fireLength.getState() >= 90 and not hasattr(self, 'flicker_enabled'):
-                lights['top-barrel'].setFlicker(True)
-                self.flicker_enabled = True
             if self.ammoTimer.update(True):
                 if sm.ammo > 0:
                     sm.ammo -= 1
@@ -745,7 +748,7 @@ class LongFireEnd(State):
         super().__init__()
     def enter(self, sm):
         sm.ammo = 0
-        lights['top-barrel'].setFlicker(False)
+        sm.setBarrelLights(color=config['colors']['normal'], brightness=25)
         sm.changeState(NoAmmo())
     def update(self, sm):
         pass
@@ -757,26 +760,24 @@ class Fire(State):
         self.flashTimer = Timer(0, 3, 1)
         self.transitionTimer = Timer(0,10, 1)
         sm.ammo -= 1
-        for light in lights:
-            if light != 'ammo-count':
-                lights[light].setBrightness(100)
-                lights[light].setColor(config['colors']['flash'])
+        sm.setBarrelLights(color=config['colors']['flash'], brightness=100)
         pass
     def update(self, sm):
         if self.flashTimer.update(True):
             # lights OFF
-            for light in lights:
-                if light != 'ammo-count':
-                    lights[light].setBrightness(25)
-                    lights[light].setColor(config['colors']['normal'])
+            sm.setBarrelLights(color=config['colors']['normal'], brightness=25)
             sm.changeState(Main())
         pass
 class Reload(State):
     def __init__(self):
         super().__init__()
     def enter(self, sm):
-        sm.changeState(ReloadLightAnimation())
+        self.servoTimer = Timer(0, 10, 1)
+        barrelServo.open()
+        pass
     def update(self, sm):
+        if self.servoTimer.update(True):
+            sm.changeState(ReloadLightAnimation())
         pass
 class ReloadLightAnimation(State):
     def __init__(self):
@@ -807,6 +808,9 @@ class ReloadLightAnimation(State):
                 sm.changeState(Main())
             
             self.reloadTimer.reset()
+        pass
+    def exit(self, sm):
+        barrelServo.close()
         pass
 
 
@@ -865,6 +869,62 @@ class StateMachine:
         if self.printTimer.update(True):
             # Debug output removed
             self.printTimer.reset()
+    
+    # Clean light control system
+    def _applyLightSettings(self, light_names, settings):
+        """Internal method to apply settings to a list of lights"""
+        for light_name in light_names:
+            light = lights[light_name]
+            
+            # Handle color
+            if 'color' in settings:
+                if 'animate_color' in settings and settings['animate_color']:
+                    light.animateColor(settings['color'], 
+                                     settings.get('frame'), 
+                                     settings.get('total_frames'), 
+                                     settings.get('timer'))
+                else:
+                    light.setColor(settings['color'])
+            
+            # Handle brightness
+            if 'brightness' in settings:
+                if 'animate_brightness' in settings and settings['animate_brightness']:
+                    light.animateBrightness(settings['brightness'], 
+                                          settings.get('frame'), 
+                                          settings.get('total_frames'), 
+                                          settings.get('timer'))
+                else:
+                    light.setBrightness(settings['brightness'])
+            
+            # Handle effects
+            if 'flicker' in settings:
+                light.setFlicker(settings['flicker'])
+            if 'warble' in settings:
+                if isinstance(settings['warble'], dict):
+                    light.setWarble(True, **settings['warble'])
+                else:
+                    light.setWarble(settings['warble'])
+    
+    def setBarrelLights(self, **settings):
+        """Set barrel lights with clean settings dict"""
+        self._applyLightSettings(barrel_lights, settings)
+    
+    def setFrameLights(self, **settings):
+        """Set frame lights with clean settings dict"""
+        self._applyLightSettings(frame_lights, settings)
+    
+    def setAmmoLights(self, **settings):
+        """Set ammo lights with clean settings dict"""
+        self._applyLightSettings(ammo_lights, settings)
+    
+    def setAllLights(self, **settings):
+        """Set all lights with clean settings dict"""
+        self._applyLightSettings(lights.keys(), settings)
+    
+    def setAllLightsExceptAmmo(self, **settings):
+        """Set all lights except ammo with clean settings dict"""
+        non_ammo_lights = [name for name in lights.keys() if name not in ammo_lights]
+        self._applyLightSettings(non_ammo_lights, settings)
     def renderAmmoLights(self, ammo):
         light = lights['ammo-count']
         max_ammo = int(config['maxAmmo'])
