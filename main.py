@@ -94,6 +94,7 @@ class Servo:
         self.angle = config['curpos']
         self.pwm = PWM(Pin(self.pin, Pin.OUT))
         self.pwm.freq(50)
+        self.immediate_moving = False  # Flag to prevent update loop interference
 
     def setPos(self, angle, immediate=False):
         """
@@ -106,18 +107,23 @@ class Servo:
         Returns:
             None
         """
-        if not self.isMoving():
+        # Allow immediate movements even when servo is moving, but require servo to be stopped for gradual movements
+        if immediate or not self.isMoving():
+            # Apply bounds checking first, before any movement logic
+            if angle > self.posMax:
+                angle = self.posMax
+            elif angle < self.posMin:
+                angle = self.posMin
+                
             if round(angle) != round(self.angle):
-                if angle > self.posMax:
-                    angle = self.posMax
-                elif angle < self.posMin:
-                    angle = self.posMin
                 if immediate:
                     self.angle = angle
                     self.targetAngle = angle
                     self._moveServo(angle)
+                    self.immediate_moving = True  # Set flag to prevent update interference
                 else:
                     self.targetAngle = angle
+                    self.immediate_moving = False  # Clear flag for gradual movement
                 # save angle to config file here
 
     def setMin(self, min):
@@ -172,8 +178,12 @@ class Servo:
         self.invert = invert
 
     def update(self):
+        # Skip update if we just did an immediate movement to prevent interference
+        if self.immediate_moving:
+            self.immediate_moving = False  # Clear the flag after one frame
+            return
+            
         if self.isMoving():
-            print(self.config, self.angle)
             if self.angle < self.targetAngle:
                 self.angle += (self.speed / 100)
             elif self.angle > self.targetAngle:
@@ -704,7 +714,7 @@ class Main(State):
         if buttons['trigger1'].getState(True):
             sm.changeState(Fire())
         if buttons['reload'].getState(True):
-            sm.changeState(Reload())
+            sm.changeState(BarrelOpen())
         if buttons['trigger2'].getState(True):
             sm.changeState(LongFire())
 
@@ -717,7 +727,7 @@ class NoAmmo(State):
         pass
     def update(self, sm):
         if buttons['reload'].getState(True):
-            sm.changeState(Reload())
+            sm.changeState(BarrelOpen())
         pass
 class LongFire(State):
     def __init__(self):
@@ -787,8 +797,7 @@ class Reload(State):
     def __init__(self):
         super().__init__()
     def enter(self, sm):
-        self.servoTimer = Timer(0, 10, 1)
-        barrelServo.open(immediate=True)
+        self.servoTimer = Timer(0, 40, 1)
         pass
     def update(self, sm):
         if self.servoTimer.update(True):
@@ -827,7 +836,16 @@ class ReloadLightAnimation(State):
     def exit(self, sm):
         barrelServo.close(immediate=True)
         pass
-
+class BarrelOpen(State):
+    def __init__(self):
+        super().__init__()
+    def enter(self, sm):
+        barrelServo.open(immediate=True)
+        pass
+    def update(self, sm):
+        if buttons['reload'].getState(True):
+            sm.changeState(Reload())
+        pass
 
 
 
@@ -886,6 +904,7 @@ class StateMachine:
     def printSlowly(self, msgs=[]):
         if self.printTimer.update(True):
             # Debug output removed
+            print(msgs)
             self.printTimer.reset()
     
     # Clean light control system
