@@ -24,8 +24,8 @@ config = {"buttons":
         'top-barrel': {'length': 2, 'pin': 10, 'flicker': False},
         'bottom-barrel': {'length': 5, 'pin': 4, 'flicker': False},
         'ammo-count': {'length': 8, 'pin': 6, 'flicker': False},
-        'frame-1' : {'length': 6, 'pin': 7, 'flicker': False},
-        'frame-2' : {'length': 8, 'pin': 8, 'flicker': False},
+        'frame-1' : {'length': 8, 'pin': 7, 'flicker': False},
+        'frame-2' : {'length': 10, 'pin': 8, 'flicker': False},
     },
     "colors": { 
         'heating': [[255, 80, 0], [0, 0, 0]],
@@ -76,7 +76,6 @@ def saveSettings(wherefrom=""):
 
 
 print(config)
-
 
 # ===========================START OF CLASSES ==================================
 
@@ -723,6 +722,7 @@ class Main(State):
     def update(self, sm):
         if sm.ammo == 0:
             sm.changeState(NoAmmo())
+            return
         if buttons['trigger1'].getState(True):
             sm.changeState(Fire())
         if buttons['reload'].getState(True):
@@ -745,8 +745,8 @@ class LongFire(State):
     def __init__(self):
         super().__init__()
     def enter(self, sm):
-        self.fireLength = Timer(0, 100, 1)
-        self.ammoTimer = Timer(0, 10, 1)  # Decrement ammo every 5 frames
+        self.fireLength = Timer(0, 50, 1)
+        self.ammoTimer = Timer(0, 5, 1)  # Decrement ammo every 5 frames
     def update(self, sm):
         if buttons['trigger2'].getState(False):
             # Set the base animation first
@@ -768,26 +768,28 @@ class LongFire(State):
                     sm.ammo -= 1
                     self.ammoTimer.reset()
                 else:
-                    sm.changeState(NoAmmo())
+                    sm.changeState(LongFireEnd())
                     return
         else:
-            if sm.ammo <= 0:
-                sm.ammo = 1
-                sm.changeState(Fire())
-                return
-            else:
-                sm.ammo = int(config['maxAmmo'])
-                sm.changeState(Main())
+            sm.ammo = int(config['maxAmmo'])
+            sm.changeState(Main())
             return  # Exit early to prevent animation after state change
         
 class LongFireEnd(State):
     def __init__(self):
         super().__init__()
     def enter(self, sm):
-        sm.ammo = 0
-        sm.setBarrelLights(color=config['colors']['normal'], brightness=25)
-        sm.changeState(NoAmmo())
+        sm.ammo = 1
+        sm.fireDelay = Timer(0, 5, 1)
+        sm.setBarrelLights(flicker=True)
+        pass
     def update(self, sm):
+        if buttons['trigger2'].getState(False):
+            pass
+        else:
+            sm.setBarrelLights(color=config['colors']['normal'], brightness=0)
+            if sm.fireDelay.update(True):
+                sm.changeState(Fire())
         pass
 class Fire(State):
     def __init__(self):
