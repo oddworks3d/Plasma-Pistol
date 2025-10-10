@@ -27,7 +27,7 @@ config = {"buttons":
         'frame-1' : {'length': 6, 'pin': 7, 'flicker': False},
         'frame-2' : {'length': 8, 'pin': 8, 'flicker': False},
     },
-    "colors": {
+    "colors": { 
         'heating': [[255, 80, 0], [0, 0, 0]],
         'normal': [[72, 209, 100], [255, 255, 255]],
         'hot': [[225, 0, 0], [1, 1, 1]],
@@ -689,14 +689,14 @@ class Main(State):
         pass
 
     def update(self, sm):
+        if sm.ammo == 0:
+            sm.changeState(NoAmmo())
         if buttons['trigger1'].getState(True):
             sm.changeState(Fire())
         if buttons['reload'].getState(True):
             sm.changeState(Reload())
         if buttons['trigger2'].getState(True):
             sm.changeState(LongFire())
-        if sm.ammo == 0:
-            sm.changeState(NoAmmo())
 
 
 class NoAmmo(State):
@@ -739,8 +739,13 @@ class LongFire(State):
                     sm.changeState(NoAmmo())
                     return
         else:
-            sm.ammo = int(config['maxAmmo'])
-            sm.changeState(Main())
+            if sm.ammo <= 0:
+                sm.ammo = 1
+                sm.changeState(Fire())
+                return
+            else:
+                sm.ammo = int(config['maxAmmo'])
+                sm.changeState(Main())
             return  # Exit early to prevent animation after state change
         
 class LongFireEnd(State):
@@ -857,6 +862,9 @@ class StateMachine:
 
     def update(self):
         self.currentState.update(self)
+
+        # Update servo
+        barrelServo.update()
 
         # Only render ammo lights if not in NoAmmo state
         if not isinstance(self.currentState, NoAmmo):
