@@ -38,7 +38,7 @@ config = {"buttons":
         'ammo-yellow': [[255, 255, 0], [255, 255, 255]],
         'ammo-red': [[255, 0, 0], [15, 15, 15]],
     },
-    "servos": {"barrel": {"invert": False, "start": 1, "speed": 50, "curpos": 2, "end": 50, "pin": 12}},
+    "servos": {"barrel": {"invert": False, "start": 1, "speed": 100, "curpos": 2, "end": 50, "pin": 12}},
     "state": "Main",
     "maxAmmo": "12"}
 
@@ -179,6 +179,9 @@ class Servo:
             elif self.angle > self.targetAngle:
                 self.angle -= (self.speed / 100)
             self._moveServo(int(self.angle))
+        else:
+            # Turn off servo when not moving to prevent buzzing
+            self.turnOff()
 
     def _moveServo(self, degrees):
         # limit degrees between 0 and 180
@@ -195,6 +198,10 @@ class Servo:
         newDuty = minDuty + (maxDuty - minDuty) * (degrees / 180)
         # servo PWM value is set
         self.pwm.duty_u16(int(newDuty))
+    
+    def turnOff(self):
+        """Turn off the servo PWM to prevent buzzing when not moving"""
+        self.pwm.duty_u16(0)
 
     def isMoving(self):
         if round(self.angle) == round(self.targetAngle):
@@ -662,7 +669,8 @@ for light_name in lights:
         lights[light_name].setColor(config['colors']['normal'])
 
 barrelServo = Servo(config['servos']['barrel'])
-barrelServo.close()
+barrelServo.close(immediate=True)
+barrelServo.update()
 
 class State():
     def __init__(self, saveState=False):
