@@ -38,7 +38,7 @@ config = {"buttons":
         'ammo-yellow': [[255, 255, 0], [255, 255, 255]],
         'ammo-red': [[255, 0, 0], [15, 15, 15]],
     },
-    "servos": {"barrel": {"invert": False, "start": 1, "speed": 200, "curpos": 2, "end": 50, "pin": 12}},
+    "servos": {"barrel": {"invert": False, "start": 1, "speed": 100, "curpos": 2, "end": 50, "pin": 12}},
     "state": "Main",
     "maxAmmo": "12"}
 
@@ -788,7 +788,7 @@ class Reload(State):
         super().__init__()
     def enter(self, sm):
         self.servoTimer = Timer(0, 10, 1)
-        barrelServo.open()
+        barrelServo.open(immediate=True)
         pass
     def update(self, sm):
         if self.servoTimer.update(True):
@@ -825,7 +825,7 @@ class ReloadLightAnimation(State):
             self.reloadTimer.reset()
         pass
     def exit(self, sm):
-        barrelServo.close()
+        barrelServo.close(immediate=True)
         pass
 
 
