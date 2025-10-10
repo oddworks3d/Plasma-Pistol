@@ -95,6 +95,7 @@ class Servo:
         self.pwm = PWM(Pin(self.pin, Pin.OUT))
         self.pwm.freq(50)
         self.immediate_moving = False  # Flag to prevent update loop interference
+        self.turnoff_timer = None  # Timer for delayed turn-off
 
     def setPos(self, angle, immediate=False):
         """
@@ -121,6 +122,8 @@ class Servo:
                     self.targetAngle = angle
                     self._moveServo(angle)
                     self.immediate_moving = True  # Set flag to prevent update interference
+                    # Start timer for delayed turn-off (500ms delay)
+                    self.turnoff_timer = Timer(0, 50, 1)  # 50 frames = ~500ms at 100fps
                 else:
                     self.targetAngle = angle
                     self.immediate_moving = False  # Clear flag for gradual movement
@@ -182,6 +185,15 @@ class Servo:
         if self.immediate_moving:
             self.immediate_moving = False  # Clear the flag after one frame
             return
+            
+        # Check if we have a turn-off timer running
+        if self.turnoff_timer is not None:
+            if self.turnoff_timer.update(True):
+                # Timer finished, turn off servo if near closed position
+                if abs(self.angle - self.posMin) < 5:
+                    self.turnOff()
+                self.turnoff_timer = None  # Clear the timer
+            return  # Don't do normal movement while timer is running
             
         if self.isMoving():
             if self.angle < self.targetAngle:
