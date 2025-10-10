@@ -181,7 +181,10 @@ class Servo:
             self._moveServo(int(self.angle))
         else:
             # Turn off servo when not moving to prevent buzzing
-            self.turnOff()
+            
+            # Only turn off when near closed position to prevent buzzing
+            if abs(self.angle - self.posMin) < 5:
+                self.turnOff()
 
     def _moveServo(self, degrees):
         # limit degrees between 0 and 180
