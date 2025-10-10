@@ -38,7 +38,7 @@ config = {"buttons":
         'ammo-yellow': [[255, 255, 0], [255, 255, 255]],
         'ammo-red': [[255, 0, 0], [15, 15, 15]],
     },
-    "servos": {"barrel": {"invert": False, "start": 1, "speed": 100, "curpos": 2, "end": 50, "pin": 12}},
+    "servos": {"barrel": {"invert": False, "start": 1, "speed": 200, "curpos": 2, "end": 50, "pin": 12}},
     "state": "Main",
     "maxAmmo": "12"}
 
@@ -181,7 +181,6 @@ class Servo:
             self._moveServo(int(self.angle))
         else:
             # Turn off servo when not moving to prevent buzzing
-            
             # Only turn off when near closed position to prevent buzzing
             if abs(self.angle - self.posMin) < 5:
                 self.turnOff()
